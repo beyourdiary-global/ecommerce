@@ -1,0 +1,268 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Local dev uses SQLite (zero-config). Switch to postgresql for production.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+// SQLite has no native enum — stored as String with validation in app layer
+
+// ─── Multi-Tenant Core ────────────────────────────────────────────────────────
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  domain    String?  @unique
+  logoUrl   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  stores        Store[]
+  users         User[]
+  markets       Market[]
+  subscriptions Subscription[]
+  moduleConfigs ModuleConfig[]
+}
+
+model Store {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  currency    String   @default("MYR")
+  timezone    String   @default("Asia/Kuala_Lumpur")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  products    Product[]
+  orders      Order[]
+  inventory   Inventory[]
+  posSessions POSSession[]
+}
+
+// ─── Users & Auth ─────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  tenantId      String?
+  email         String    @unique
+  name          String?
+  passwordHash  String?
+  role          String    @default("CUSTOMER") // UserRole enum
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant        Tenant?             @relation(fields: [tenantId], references: [id])
+  orders        Order[]
+  posSessions   POSSession[]
+  conversations SocialConversation[]
+}
+
+// ─── Module Visibility Control ────────────────────────────────────────────────
+
+model ModuleConfig {
+  id        String   @id @default(cuid())
+  tenantId  String
+  module    String   // ModuleKey enum: STORE | SOCIAL_COMMERCE | POS | BILLING | MARKETS | INVENTORY
+  isEnabled Boolean  @default(true)
+  metadata  String?  // JSON string for extra per-module config
+  updatedAt DateTime @updatedAt
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, module])
+}
+
+// ─── Markets ──────────────────────────────────────────────────────────────────
+
+model Market {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  country   String
+  currency  String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  products  Product[]
+}
+
+// ─── Products & Variants ──────────────────────────────────────────────────────
+
+model Product {
+  id          String   @id @default(cuid())
+  storeId     String
+  marketId    String?
+  title       String
+  description String?
+  slug        String
+  imageUrls   String   @default("[]") // JSON array
+  tags        String   @default("[]") // JSON array
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  market    Market?   @relation(fields: [marketId], references: [id])
+  variants  Variant[]
+
+  @@unique([storeId, slug])
+}
+
+model Variant {
+  id        String   @id @default(cuid())
+  productId String
+  sku       String   @unique
+  title     String
+  price     Float
+  compareAt Float?
+  weight    Float?
+  options   String   @default("{}") // JSON object
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory Inventory[]
+  orderItems OrderItem[]
+  cartItems  POSCartItem[]
+}
+
+// ─── Orders ───────────────────────────────────────────────────────────────────
+
+model Order {
+  id              String   @id @default(cuid())
+  storeId         String
+  customerId      String?
+  orderNumber     String   @unique
+  status          String   @default("PENDING")        // OrderStatus enum
+  paymentStatus   String   @default("PENDING")        // PaymentStatus enum
+  subtotal        Float
+  discount        Float    @default(0)
+  tax             Float    @default(0)
+  total           Float
+  notes           String?
+  shippingAddr    String?  // JSON object
+  billingAddr     String?  // JSON object
+  stripePaymentId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  store    Store      @relation(fields: [storeId], references: [id])
+  customer User?      @relation(fields: [customerId], references: [id])
+  items    OrderItem[]
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  variantId String
+  quantity  Int
+  unitPrice Float
+  total     Float
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant Variant @relation(fields: [variantId], references: [id])
+}
+
+// ─── Inventory ────────────────────────────────────────────────────────────────
+
+model Inventory {
+  id        String   @id @default(cuid())
+  storeId   String
+  variantId String
+  quantity  Int      @default(0)
+  reserved  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  store   Store   @relation(fields: [storeId], references: [id])
+  variant Variant @relation(fields: [variantId], references: [id])
+
+  @@unique([storeId, variantId])
+}
+
+// ─── Social Commerce ──────────────────────────────────────────────────────────
+
+model SocialConversation {
+  id         String   @id @default(cuid())
+  channel    String   // SocialChannel: WHATSAPP | INSTAGRAM | FACEBOOK
+  externalId String
+  customerId String?
+  status     String   @default("open")
+  assignedTo String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer  User?           @relation(fields: [customerId], references: [id])
+  messages  SocialMessage[]
+
+  @@unique([channel, externalId])
+}
+
+model SocialMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  direction      String   // "inbound" | "outbound"
+  content        String
+  mediaUrls      String   @default("[]") // JSON array
+  isAiGenerated  Boolean  @default(false)
+  sentAt         DateTime @default(now())
+
+  conversation SocialConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+// ─── POS ──────────────────────────────────────────────────────────────────────
+
+model POSSession {
+  id          String    @id @default(cuid())
+  storeId     String
+  staffId     String
+  openedAt    DateTime  @default(now())
+  closedAt    DateTime?
+  openingCash Float
+  closingCash Float?
+
+  store     Store         @relation(fields: [storeId], references: [id])
+  staff     User          @relation(fields: [staffId], references: [id])
+  cartItems POSCartItem[]
+}
+
+model POSCartItem {
+  id        String  @id @default(cuid())
+  sessionId String
+  variantId String
+  quantity  Int
+  unitPrice Float
+
+  session POSSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  variant Variant    @relation(fields: [variantId], references: [id])
+}
+
+// ─── Subscription & Billing ───────────────────────────────────────────────────
+
+model Subscription {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  stripeCustomerId   String?
+  stripeSubId        String?   @unique
+  plan               String
+  status             String    @default("TRIALING") // SubscriptionStatus enum
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+}
