@@ -6,7 +6,20 @@
       "PowerShell(docker --version 2>&1)",
       "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3010\" -UseBasicParsing -TimeoutSec 10)",
       "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3010/admin\" -UseBasicParsing -TimeoutSec 10)",
-      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3010/admin/settings/modules\" -UseBasicParsing -TimeoutSec 10)"
+      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3010/admin/settings/modules\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Start-Sleep -Seconds 4; Invoke-WebRequest -Uri \"http://localhost:3010\" -UseBasicParsing -TimeoutSec 10 | Select-Object StatusCode, @{N=\"Title\";E={if\\($_.Content -match '<title>\\([^<]+\\)'\\){$matches[1]}}})",
+      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3010/shop\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3010/contact\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Invoke-WebRequest -Uri \"http://localhost:3010/about\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Get-Process -Name \"node\" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq \"\" } | Stop-Process -Force; Start-Sleep -Seconds 2; Write-Output \"stopped\")",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010/shop\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010/admin/products\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010/admin/storefront\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010/admin/products/new\" -UseBasicParsing -TimeoutSec 10)",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010\" -UseBasicParsing -TimeoutSec 5)",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010/admin/products\" -UseBasicParsing -TimeoutSec 5)",
+      "PowerShell(Invoke-WebRequest \"http://localhost:3010\" -UseBasicParsing -TimeoutSec 8)"
     ]
   },
   "hooks": {

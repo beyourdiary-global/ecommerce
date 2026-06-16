@@ -2,17 +2,10 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// Local dev uses SQLite (zero-config). Switch to postgresql for production.
 datasource db {
   provider = "sqlite"
   url      = env("DATABASE_URL")
 }
-
-// ─── Enums ────────────────────────────────────────────────────────────────────
-
-// SQLite has no native enum — stored as String with validation in app layer
-
-// ─── Multi-Tenant Core ────────────────────────────────────────────────────────
 
 model Tenant {
   id        String   @id @default(cuid())
@@ -28,6 +21,7 @@ model Tenant {
   markets       Market[]
   subscriptions Subscription[]
   moduleConfigs ModuleConfig[]
+  siteConfig    SiteConfig?
 }
 
 model Store {
@@ -48,39 +42,52 @@ model Store {
   posSessions POSSession[]
 }
 
-// ─── Users & Auth ─────────────────────────────────────────────────────────────
-
 model User {
   id            String    @id @default(cuid())
   tenantId      String?
   email         String    @unique
   name          String?
   passwordHash  String?
-  role          String    @default("CUSTOMER") // UserRole enum
+  role          String    @default("CUSTOMER")
   emailVerified DateTime?
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  tenant        Tenant?             @relation(fields: [tenantId], references: [id])
+  tenant        Tenant?              @relation(fields: [tenantId], references: [id])
   orders        Order[]
   posSessions   POSSession[]
   conversations SocialConversation[]
 }
 
-// ─── Module Visibility Control ────────────────────────────────────────────────
-
 model ModuleConfig {
   id        String   @id @default(cuid())
   tenantId  String
-  module    String   // ModuleKey enum: STORE | SOCIAL_COMMERCE | POS | BILLING | MARKETS | INVENTORY
+  module    String
   isEnabled Boolean  @default(true)
-  metadata  String?  // JSON string for extra per-module config
+  metadata  String?
   updatedAt DateTime @updatedAt
 
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, module])
+}
+
+// ─── Landing Page & Site Config ───────────────────────────────────────────────
+
+model SiteConfig {
+  id           String   @id @default(cuid())
+  tenantId     String   @unique
+  heroTitle    String   @default("Shop What Matters to You")
+  heroSubtitle String   @default("Discover premium products curated for modern living.")
+  heroCtaText  String   @default("Shop Now")
+  heroCtaSecondaryText String @default("Our Story")
+  heroBgImage  String   @default("")
+  promoTitle   String   @default("Get 10% Off Your First Order")
+  promoSubtext String   @default("Sign up for our newsletter and be the first to hear about new arrivals and exclusive offers.")
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 // ─── Markets ──────────────────────────────────────────────────────────────────
@@ -95,8 +102,8 @@ model Market {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tenant    Tenant    @relation(fields: [tenantId], references: [id])
-  products  Product[]
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  products Product[]
 }
 
 // ─── Products & Variants ──────────────────────────────────────────────────────
@@ -108,15 +115,16 @@ model Product {
   title       String
   description String?
   slug        String
-  imageUrls   String   @default("[]") // JSON array
-  tags        String   @default("[]") // JSON array
+  imageUrls   String   @default("[]")
+  tags        String   @default("[]")
+  featured    Boolean  @default(false)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  market    Market?   @relation(fields: [marketId], references: [id])
-  variants  Variant[]
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  market   Market?   @relation(fields: [marketId], references: [id])
+  variants Variant[]
 
   @@unique([storeId, slug])
 }
@@ -129,12 +137,12 @@ model Variant {
   price     Float
   compareAt Float?
   weight    Float?
-  options   String   @default("{}") // JSON object
+  options   String   @default("{}")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
-  inventory Inventory[]
+  product    Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory  Inventory[]
   orderItems OrderItem[]
   cartItems  POSCartItem[]
 }
@@ -146,21 +154,21 @@ model Order {
   storeId         String
   customerId      String?
   orderNumber     String   @unique
-  status          String   @default("PENDING")        // OrderStatus enum
-  paymentStatus   String   @default("PENDING")        // PaymentStatus enum
+  status          String   @default("PENDING")
+  paymentStatus   String   @default("PENDING")
   subtotal        Float
   discount        Float    @default(0)
   tax             Float    @default(0)
   total           Float
   notes           String?
-  shippingAddr    String?  // JSON object
-  billingAddr     String?  // JSON object
+  shippingAddr    String?
+  billingAddr     String?
   stripePaymentId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  store    Store      @relation(fields: [storeId], references: [id])
-  customer User?      @relation(fields: [customerId], references: [id])
+  store    Store       @relation(fields: [storeId], references: [id])
+  customer User?       @relation(fields: [customerId], references: [id])
   items    OrderItem[]
 }
 
@@ -176,8 +184,6 @@ model OrderItem {
   variant Variant @relation(fields: [variantId], references: [id])
 }
 
-// ─── Inventory ────────────────────────────────────────────────────────────────
-
 model Inventory {
   id        String   @id @default(cuid())
   storeId   String
@@ -192,11 +198,9 @@ model Inventory {
   @@unique([storeId, variantId])
 }
 
-// ─── Social Commerce ──────────────────────────────────────────────────────────
-
 model SocialConversation {
   id         String   @id @default(cuid())
-  channel    String   // SocialChannel: WHATSAPP | INSTAGRAM | FACEBOOK
+  channel    String
   externalId String
   customerId String?
   status     String   @default("open")
@@ -204,8 +208,8 @@ model SocialConversation {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  customer  User?           @relation(fields: [customerId], references: [id])
-  messages  SocialMessage[]
+  customer User?           @relation(fields: [customerId], references: [id])
+  messages SocialMessage[]
 
   @@unique([channel, externalId])
 }
@@ -213,16 +217,14 @@ model SocialConversation {
 model SocialMessage {
   id             String   @id @default(cuid())
   conversationId String
-  direction      String   // "inbound" | "outbound"
+  direction      String
   content        String
-  mediaUrls      String   @default("[]") // JSON array
+  mediaUrls      String   @default("[]")
   isAiGenerated  Boolean  @default(false)
   sentAt         DateTime @default(now())
 
   conversation SocialConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 }
-
-// ─── POS ──────────────────────────────────────────────────────────────────────
 
 model POSSession {
   id          String    @id @default(cuid())
@@ -249,15 +251,13 @@ model POSCartItem {
   variant Variant    @relation(fields: [variantId], references: [id])
 }
 
-// ─── Subscription & Billing ───────────────────────────────────────────────────
-
 model Subscription {
   id                 String    @id @default(cuid())
   tenantId           String
   stripeCustomerId   String?
   stripeSubId        String?   @unique
   plan               String
-  status             String    @default("TRIALING") // SubscriptionStatus enum
+  status             String    @default("TRIALING")
   currentPeriodStart DateTime?
   currentPeriodEnd   DateTime?
   cancelAtPeriodEnd  Boolean   @default(false)

@@ -2,6 +2,7 @@ import Link from "next/link";
 
 const navItems = [
   { href: "/admin", label: "Dashboard", icon: "📊" },
+  { href: "/admin/storefront", label: "Storefront Editor", icon: "🎨" },
   { href: "/admin/products", label: "Products", icon: "📦" },
   { href: "/admin/orders", label: "Orders", icon: "🛒" },
   { href: "/admin/inventory", label: "Inventory", icon: "🏭" },
